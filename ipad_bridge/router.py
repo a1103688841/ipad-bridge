@@ -285,21 +285,25 @@ class Router:
         if ix or iy:
             self.ble.add_motion(ix, iy)
 
-        away = dx if self._right else -dx
-        if away >= 0:
-            if away:
-                self._vx = min(float(self.cfg.ipad_width), self._vx + away)
-                self._return_push = 0
-            return
-        if self._vx + away > 0:
-            self._vx += away
-            return
-        self._vx = 0.0
-        if time.perf_counter() - self._session[0] < RETURN_GRACE:
-            return  # just arrived: a twitch back must not bounce us straight to the PC
-        self._return_push += -away
-        if self._return_push >= self.cfg.return_push:
-            self._exit(at_edge=True)
+        # Track the virtual iPad pointer with the motion actually forwarded above, not the raw
+        # PC counts. Otherwise `speed` scales the iPad pointer but not its estimated position,
+        # and the upper clamp loses outbound motion before the real pointer reaches the far edge.
+        away = ix if self._right else -ix
+        if away > 0:
+            self._vx = min(float(self.cfg.ipad_width), self._vx + away)
+            self._return_push = 0
+        elif away < 0:
+            remaining = self._vx + away
+            if remaining > 0:
+                self._vx = remaining
+                return
+            self._vx = 0.0
+            overshoot = -remaining  # motion left after reaching the PC-side edge
+            if overshoot <= 0 or time.perf_counter() - self._session[0] < RETURN_GRACE:
+                return  # just arrived: a twitch back must not bounce us straight to the PC
+            self._return_push += overshoot
+            if self._return_push >= self.cfg.return_push:
+                self._exit(at_edge=True)
 
     # ---- keyboard ------------------------------------------------------------------------------
 

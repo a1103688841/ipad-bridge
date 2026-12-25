@@ -1,5 +1,6 @@
 """User settings in ipad-bridge.ini (created with defaults on first run)."""
 import configparser
+import math
 import os
 
 DEFAULT_INI = """\
@@ -62,6 +63,8 @@ class Config:
         self.hotkey = s.get("hotkey").strip()
         self.hotkey_vk, self.hotkey_mods = parse_hotkey(self.hotkey)
         self.speed = s.getfloat("speed")
+        if not math.isfinite(self.speed) or self.speed <= 0:
+            raise ValueError("speed 必须是大于 0 的有限数值，现在是 %r" % self.speed)
         self.scroll = s.getint("scroll")
         self.disable_windows_accel = s.getboolean("disable_windows_accel")
         self.motion_interval_ms = max(1, s.getint("motion_interval_ms"))
