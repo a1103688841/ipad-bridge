@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 
 _COLORS = {
     "waiting": (150, 150, 150, 255),  # advertising, no iPad connected
+    "disabled": (235, 145, 35, 255),   # disabled (Bluetooth connection is kept)
     "pc": (40, 120, 230, 255),        # iPad connected, input stays on the PC
     "ipad": (30, 170, 80, 255),       # input goes to the iPad
 }
@@ -22,17 +23,34 @@ def _tablet(color):
 
 
 class Tray:
-    def __init__(self, on_toggle, on_quit, on_reset_bluetooth, config_path, log_path):
-        self._state = "waiting"
+    def __init__(self, on_toggle, on_quit, on_reset_bluetooth, config_path, log_path,
+                 on_set_enabled=None, on_set_edge_switch=None, enabled=True, edge_switch=True):
+        self._enabled = bool(enabled)
+        self._edge_switch = bool(edge_switch)
+        self._connected = False
+        self._state = "waiting" if self._enabled else "disabled"
         self._on_toggle = on_toggle
         self._on_quit = on_quit
+        self._on_set_enabled = on_set_enabled or (lambda enabled: None)
+        self._on_set_edge_switch = on_set_edge_switch or (lambda enabled: None)
         menu = pystray.Menu(
             pystray.MenuItem(lambda item: self._status_text(), None, enabled=False),
+            pystray.MenuItem(
+                "启用",
+                lambda: self._on_set_enabled(not self._enabled),
+                checked=lambda item: self._enabled,
+            ),
+            pystray.MenuItem(
+                "划到屏幕边缘时切换设备",
+                lambda: self._on_set_edge_switch(not self._edge_switch),
+                checked=lambda item: self._edge_switch,
+            ),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 lambda item: "切回电脑" if self._state == "ipad" else "切换到 iPad",
                 lambda: self._on_toggle(),
                 default=True,
-                enabled=lambda item: self._state != "waiting",
+                enabled=lambda item: self._enabled and self._connected,
             ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("重置蓝牙（iPad 连不上时用）", lambda: on_reset_bluetooth()),
@@ -42,9 +60,12 @@ class Tray:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("退出", lambda: self._on_quit()),
         )
-        self.icon = pystray.Icon("ipad-bridge", _tablet(_COLORS["waiting"]), "iPad Bridge：等待 iPad 连接", menu)
+        self.icon = pystray.Icon("ipad-bridge", _tablet(_COLORS[self._state]),
+                                 "iPad Bridge：" + self._status_text(), menu)
 
     def _status_text(self):
+        if self._state == "disabled":
+            return "iPad 已连接，已停用" if self._connected else "已停用"
         return {
             "waiting": "等待 iPad 连接…",
             "pc": "iPad 已连接，键鼠在电脑上",
@@ -57,11 +78,26 @@ class Tray:
     def stop(self):
         self.icon.stop()
 
-    def update(self, connected, ipad_mode):
-        state = "ipad" if ipad_mode else ("pc" if connected else "waiting")
-        if state == self._state:
+    def update(self, connected, ipad_mode, enabled=None, edge_switch=None):
+        enabled = self._enabled if enabled is None else bool(enabled)
+        edge_switch = self._edge_switch if edge_switch is None else bool(edge_switch)
+        connected = bool(connected)
+        ipad_mode = bool(ipad_mode)
+        if ipad_mode:
+            state = "ipad"
+        elif not enabled:
+            state = "disabled"
+        elif not connected:
+            state = "waiting"
+        else:
+            state = "pc"
+        new = (state, connected, enabled, edge_switch)
+        old = (self._state, self._connected, self._enabled, self._edge_switch)
+        if new == old:
             return
-        self._state = state
-        self.icon.icon = _tablet(_COLORS[state])
-        self.icon.title = "iPad Bridge：" + self._status_text()
+        appearance_changed = state != self._state or connected != self._connected
+        self._state, self._connected, self._enabled, self._edge_switch = new
+        if appearance_changed:
+            self.icon.icon = _tablet(_COLORS[state])
+            self.icon.title = "iPad Bridge：" + self._status_text()
         self.icon.update_menu()

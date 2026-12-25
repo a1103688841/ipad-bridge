@@ -39,6 +39,8 @@ def restore_saved_ballistics():
 
 MSG_CONNECTION = WM_APP + 1
 MSG_TOGGLE = WM_APP + 2
+MSG_SET_ENABLED = WM_APP + 3
+MSG_SET_EDGE_SWITCH = WM_APP + 4
 
 VK_MENU_MASK = 0xE8  # unassigned key, injected so a swallowed Alt/Win hotkey doesn't open menus
 RETURN_GRACE = 0.3   # seconds after switching to the iPad during which we never switch back
@@ -63,6 +65,8 @@ class Router:
         self._kbd_proc = HOOKPROC(self._kbd_hook)
         self._hooks = []
         self._right = cfg.side == "right"
+        self.enabled = cfg.enabled
+        self.edge_switch = cfg.edge_switch
 
         self.ipad_mode = False
         self._monitors = monitor_rects()
@@ -114,19 +118,55 @@ class Router:
             if msg.message == MSG_CONNECTION:
                 if not msg.wParam and self.ipad_mode:
                     log.info("iPad disconnected while in iPad mode, back to PC")
-                    self._exit()
+                    self._exit(reason="disconnect")
                 self._notify()
             elif msg.message == MSG_TOGGLE:
-                if self.ipad_mode:
-                    self._exit()
-                else:
-                    self._enter(cursor_pos(), from_edge=False)
+                self.toggle()
+            elif msg.message == MSG_SET_ENABLED:
+                self.set_enabled(bool(msg.wParam))
+            elif msg.message == MSG_SET_EDGE_SWITCH:
+                self.set_edge_switch(bool(msg.wParam))
         if self.ipad_mode:
-            self._exit()
+            self._exit(reason="quit")
 
     def _notify(self):
         if self.on_mode_change:
             self.on_mode_change(self.ipad_mode)
+
+    def toggle(self):
+        """Manual PC <-> iPad switch from the hotkey or tray."""
+        if not self.enabled:
+            log.info("bridge is disabled; staying on PC")
+            return
+        if self.ipad_mode:
+            self._exit(reason="hotkey/tray")
+        else:
+            self._enter(cursor_pos(), from_edge=False)
+
+    def set_enabled(self, enabled):
+        """Session-only enable switch; BLE stays connected while routing is paused."""
+        enabled = bool(enabled)
+        if enabled == self.enabled:
+            return
+        self.enabled = enabled
+        self._edge_count = 0
+        self._return_push = 0
+        log.info("bridge %s", "enabled" if enabled else "disabled")
+        if not enabled and self.ipad_mode:
+            self._exit(reason="bridge disabled")
+        else:
+            self._notify()
+
+    def set_edge_switch(self, enabled):
+        """Session-only override of cfg.edge_switch; hotkey/tray switching still works."""
+        enabled = bool(enabled)
+        if enabled == self.edge_switch:
+            return
+        self.edge_switch = enabled
+        self._edge_count = 0
+        self._return_push = 0
+        log.info("edge switching %s", "enabled" if enabled else "disabled")
+        self._notify()
 
     # ---- mode switching ------------------------------------------------------------------------
 
@@ -137,6 +177,12 @@ class Router:
         return None
 
     def _enter(self, pos, from_edge):
+        if not self.enabled:
+            log.info("bridge is disabled, staying on PC")
+            return
+        if from_edge and not self.edge_switch:
+            log.info("edge switching is off, staying on PC")
+            return
         if not self.ble.connected:
             log.info("iPad not connected, staying on PC")
             return
@@ -179,7 +225,7 @@ class Router:
         except OSError:
             pass
 
-    def _exit(self, at_edge=False):
+    def _exit(self, at_edge=False, reason=None):
         self.ipad_mode = False
         self._restore_pointer()
         self.ble.release_all()
@@ -193,11 +239,14 @@ class Router:
         user32.SetCursorPos(x, y)
         span = max(0.001, time.perf_counter() - self._session[0])
         log.info("-> PC (%s) after %.1fs, %.0f mouse moves/s",
-                 "edge" if at_edge else "hotkey/disconnect", span, self._session[1] / span)
+                 "edge" if at_edge else (reason or "hotkey/tray"), span, self._session[1] / span)
         self._notify()
 
     def _try_enter_at_edge(self, px, py):
         """Called for PC mouse moves; True when the move pushed through the outer edge."""
+        if not self.enabled or not self.edge_switch:
+            self._edge_count = 0
+            return False
         cx, cy = cursor_pos()
         rect = self._monitor_at(cx, cy)
         if rect is None:  # display layout changed since we last looked
@@ -302,7 +351,7 @@ class Router:
             if overshoot <= 0 or time.perf_counter() - self._session[0] < RETURN_GRACE:
                 return  # just arrived: a twitch back must not bounce us straight to the PC
             self._return_push += overshoot
-            if self._return_push >= self.cfg.return_push:
+            if self._return_push >= self.cfg.return_push and self.edge_switch:
                 self._exit(at_edge=True)
 
     # ---- keyboard ------------------------------------------------------------------------------
@@ -329,10 +378,10 @@ class Router:
         else:
             self._held.add(vk)
 
-        if not up and vk == self.cfg.hotkey_vk and self._hotkey_mods_held():
+        if self.enabled and not up and vk == self.cfg.hotkey_vk and self._hotkey_mods_held():
             self._hotkey_up = vk
             if self.ipad_mode:
-                self._exit()
+                self._exit(reason="hotkey/tray")
             else:
                 if self.cfg.hotkey_mods & {"alt", "win"}:
                     user32.keybd_event(VK_MENU_MASK, 0, 0, 0)

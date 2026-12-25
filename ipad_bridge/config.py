@@ -11,6 +11,9 @@ side = right
 # 在电脑和 iPad 之间来回切换的快捷键，例如 ctrl+alt+q、ctrl+shift+f12、scrolllock
 hotkey = ctrl+alt+q
 
+# 启动时是否启用。false 时仍保持蓝牙连接，但不接管键鼠；可在托盘右键菜单临时启用
+enabled = true
+
 # 发给 iPad 的鼠标移动倍率，觉得 iPad 上指针太慢就调大
 speed = 1.0
 
@@ -26,6 +29,10 @@ motion_interval_ms = 4
 
 # 在屏幕边缘连续往外推多少次鼠标事件才切到 iPad（防止误切）
 edge_dwell = 3
+
+# 鼠标划到屏幕边缘时是否自动在电脑和 iPad 之间切换。false 时仍可用快捷键或托盘手动切换
+# 托盘右键菜单可以临时开关，重启后以这里的设置为准
+edge_switch = true
 
 # iPad 屏幕"宽度"（单位是电脑鼠标的移动量），用来判断什么时候从 iPad 回到电脑。
 # 回来得太早就调大，要推很久才回来就调小
@@ -72,6 +79,8 @@ class Config:
         self.ipad_width = max(100, s.getint("ipad_width"))
         self.return_push = max(1, s.getint("return_push"))
         self.ctrl_as_cmd = s.getboolean("ctrl_as_cmd")
+        self.enabled = s.getboolean("enabled")
+        self.edge_switch = s.getboolean("edge_switch")
 
 
 def parse_hotkey(text):
