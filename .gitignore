@@ -7,3 +7,7 @@ ipad-bridge.state
 build/
 dist/
 *.egg-info/
+
+.idea/
+.vscode/
+tests/

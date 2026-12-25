@@ -53,6 +53,14 @@ _KEY_NAMES = {
     "capslock": 0x14, "printscreen": 0x2C,
 }
 
+_HOTKEY_LABELS = {
+    "space": "Space", "tab": "Tab", "esc": "Esc", "escape": "Esc",
+    "enter": "Enter", "backspace": "Backspace", "insert": "Insert", "delete": "Delete",
+    "home": "Home", "end": "End", "pageup": "PageUp", "pagedown": "PageDown",
+    "left": "Left", "up": "Up", "right": "Right", "down": "Down",
+    "pause": "Pause", "scrolllock": "ScrollLock", "capslock": "CapsLock", "printscreen": "PrintScreen",
+}
+
 
 class Config:
     def __init__(self, path):
@@ -107,3 +115,28 @@ def parse_hotkey(text):
     if vk is None:
         raise ValueError("快捷键里缺少主键：%r" % text)
     return vk, mods
+
+
+def format_hotkey(text):
+    """Return a display label such as 'Ctrl+Alt+Q' for a parsed hotkey setting."""
+    labels = []
+    for raw in text.split("+"):
+        part = raw.strip().lower()
+        if part in ("ctrl", "control"):
+            label = "Ctrl"
+        elif part == "alt":
+            label = "Alt"
+        elif part == "shift":
+            label = "Shift"
+        elif part in ("win", "cmd"):
+            label = "Win"
+        elif len(part) == 1 and part.isalnum():
+            label = part.upper()
+        elif part.startswith("f") and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
+            label = "F%d" % int(part[1:])
+        elif part in _HOTKEY_LABELS:
+            label = _HOTKEY_LABELS[part]
+        else:
+            return text.strip()
+        labels.append(label)
+    return "+".join(labels) if labels else text.strip()

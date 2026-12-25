@@ -6,7 +6,8 @@ import sys
 
 from . import __version__, win32
 from .ble import BleHid
-from .config import Config
+from .config import Config, format_hotkey
+from .notice import ReturnReminder
 from .router import (
     MSG_CONNECTION, MSG_SET_ENABLED, MSG_SET_EDGE_SWITCH, MSG_TOGGLE, Router, restore_saved_ballistics,
 )
@@ -67,6 +68,7 @@ def main():
         win32.message_box("蓝牙键鼠启动失败：\n%s" % e, flags=win32.MB_ICONERROR)
         return 1
 
+    hotkey_label = format_hotkey(cfg.hotkey)
     tray = Tray(
         on_toggle=lambda: router.post(MSG_TOGGLE),
         on_quit=router.quit,
@@ -77,6 +79,8 @@ def main():
         on_set_edge_switch=lambda enabled: router.post(MSG_SET_EDGE_SWITCH, int(enabled)),
         enabled=router.enabled,
         edge_switch=router.edge_switch,
+        hotkey=hotkey_label,
+        reminder=ReturnReminder(hotkey_label),
     )
     router.on_mode_change = lambda ipad_mode: tray.update(
         ble.connected, router.ipad_mode, router.enabled, router.edge_switch
