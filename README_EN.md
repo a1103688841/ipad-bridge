@@ -11,10 +11,11 @@ Think of Apple's Universal Control, but between Windows and an iPad: no extra ha
 - **Cross the screen edge**: push the pointer past the outer edge of your monitors (right by default) to control the iPad; push back past the iPad's edge to return.
 - **Full keyboard and mouse**: motion, left/right/middle buttons, wheel and the keyboard (shortcuts, arrows, F1–F12, keypad) all go to the iPad.
 - **Hotkey**: `Ctrl+Alt+Q` (configurable) switches between PC and iPad at any time.
+- **Session toggles**: the tray's right-click menu can temporarily disable the bridge or edge switching. Disabling keeps Bluetooth connected but leaves all input on the PC; disabling edge switching still allows manual switches via the hotkey or tray click.
 - **Auto reconnect**: once paired, the iPad reconnects whenever the program runs; if it disconnects, input returns to the PC automatically.
 - **Self-healing**: recovers from a stuck Bluetooth adapter, dropped advertising, or an iPad that stays linked without re-subscribing after a restart. The tray menu also has a one-click "reset Bluetooth".
 - **Smooth pointer**: Windows pointer acceleration is switched off while you control the iPad (the iPad applies its own) and motion is sent at a steady 4 ms cadence.
-- **Tray icon**: grey = waiting for the iPad, blue = connected (input on the PC), green = controlling the iPad.
+- **Tray icon**: grey = waiting for the iPad, orange = disabled, blue = connected (input on the PC), green = controlling the iPad.
 
 ## How it works
 
@@ -78,6 +79,7 @@ Settings and logs live in the project folder when run from source, or in `%LOCAL
 | Push past the outer screen edge (right by default) | Control the iPad; its pointer appears at the edge next to the PC |
 | Push back past that edge on the iPad | Back to the PC |
 | `Ctrl+Alt+Q` / click the tray icon | Toggle PC ↔ iPad |
+| Right-click the tray icon | Temporarily enable/disable the bridge or toggle edge switching (session-only, not written to the config) |
 | iPad disconnects | Back to the PC automatically |
 
 Key mapping: `Win` = Command, `Alt` = Option, `Ctrl` = Control. Set `ctrl_as_cmd = true` to use `Ctrl+C`/`Ctrl+V` for copy/paste. Use the iPad's own input methods for non-Latin text.
@@ -90,11 +92,13 @@ Autostart: `Win+R` → `shell:startup`, put a shortcut to `start.bat` there.
 |---|---|---|
 | `side` | `right` | Which side of the desktop the iPad sits on: `right` / `left` |
 | `hotkey` | `ctrl+alt+q` | Toggle hotkey, e.g. `ctrl+shift+f12`, `scrolllock` |
+| `enabled` | `true` | Whether the bridge starts enabled. With `false`, Bluetooth stays connected but input is not captured and neither the hotkey, edge nor tray click switches devices; check "启用" in the tray's right-click menu to enable it for the session |
 | `speed` | `1.0` | Multiplier for pointer motion sent to the iPad |
 | `scroll` | `1` | Lines per wheel notch |
 | `disable_windows_accel` | `true` | Turn off Windows pointer acceleration while controlling the iPad |
 | `motion_interval_ms` | `4` | Cadence for merged mouse motion reports |
 | `edge_dwell` | `3` | Mouse events pushing into the edge before switching to the iPad |
+| `edge_switch` | `true` | Automatically switch PC ↔ iPad at the screen edges (both directions). With `false`, the hotkey and tray click still switch manually; right-click the tray for a session-only override that is not saved |
 | `ipad_width` | `1600` | Virtual iPad width (PC mouse counts) used to detect the return edge |
 | `return_push` | `200` | How far to keep pushing at the iPad's edge before returning |
 | `ctrl_as_cmd` | `false` | `true`: Ctrl acts as Command and Win as Control |

@@ -6,8 +6,11 @@ import sys
 
 from . import __version__, win32
 from .ble import BleHid
-from .config import Config
-from .router import MSG_CONNECTION, MSG_TOGGLE, Router, restore_saved_ballistics
+from .config import Config, format_hotkey
+from .notice import ReturnReminder
+from .router import (
+    MSG_CONNECTION, MSG_SET_ENABLED, MSG_SET_EDGE_SWITCH, MSG_TOGGLE, Router, restore_saved_ballistics,
+)
 from .tray import Tray
 
 
@@ -65,9 +68,23 @@ def main():
         win32.message_box("蓝牙键鼠启动失败：\n%s" % e, flags=win32.MB_ICONERROR)
         return 1
 
-    tray = Tray(on_toggle=lambda: router.post(MSG_TOGGLE), on_quit=router.quit,
-                on_reset_bluetooth=ble.reset_bluetooth, config_path=CONFIG_PATH, log_path=LOG_PATH)
-    router.on_mode_change = lambda ipad_mode: tray.update(ble.connected, ipad_mode)
+    hotkey_label = format_hotkey(cfg.hotkey)
+    tray = Tray(
+        on_toggle=lambda: router.post(MSG_TOGGLE),
+        on_quit=router.quit,
+        on_reset_bluetooth=ble.reset_bluetooth,
+        config_path=CONFIG_PATH,
+        log_path=LOG_PATH,
+        on_set_enabled=lambda enabled: router.post(MSG_SET_ENABLED, int(enabled)),
+        on_set_edge_switch=lambda enabled: router.post(MSG_SET_EDGE_SWITCH, int(enabled)),
+        enabled=router.enabled,
+        edge_switch=router.edge_switch,
+        hotkey=hotkey_label,
+        reminder=ReturnReminder(hotkey_label),
+    )
+    router.on_mode_change = lambda ipad_mode: tray.update(
+        ble.connected, router.ipad_mode, router.enabled, router.edge_switch
+    )
     tray.start()
 
     # Ctrl+C / closing the console window: leave the message loop cleanly so hooks get removed.

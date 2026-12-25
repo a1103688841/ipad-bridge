@@ -1,5 +1,6 @@
 """User settings in ipad-bridge.ini (created with defaults on first run)."""
 import configparser
+import math
 import os
 
 DEFAULT_INI = """\
@@ -9,6 +10,9 @@ side = right
 
 # 在电脑和 iPad 之间来回切换的快捷键，例如 ctrl+alt+q、ctrl+shift+f12、scrolllock
 hotkey = ctrl+alt+q
+
+# 启动时是否启用。false 时仍保持蓝牙连接，但不接管键鼠；可在托盘右键菜单临时启用
+enabled = true
 
 # 发给 iPad 的鼠标移动倍率，觉得 iPad 上指针太慢就调大
 speed = 1.0
@@ -25,6 +29,10 @@ motion_interval_ms = 4
 
 # 在屏幕边缘连续往外推多少次鼠标事件才切到 iPad（防止误切）
 edge_dwell = 3
+
+# 鼠标划到屏幕边缘时是否自动在电脑和 iPad 之间切换。false 时仍可用快捷键或托盘手动切换
+# 托盘右键菜单可以临时开关，重启后以这里的设置为准
+edge_switch = true
 
 # iPad 屏幕"宽度"（单位是电脑鼠标的移动量），用来判断什么时候从 iPad 回到电脑。
 # 回来得太早就调大，要推很久才回来就调小
@@ -45,6 +53,14 @@ _KEY_NAMES = {
     "capslock": 0x14, "printscreen": 0x2C,
 }
 
+_HOTKEY_LABELS = {
+    "space": "Space", "tab": "Tab", "esc": "Esc", "escape": "Esc",
+    "enter": "Enter", "backspace": "Backspace", "insert": "Insert", "delete": "Delete",
+    "home": "Home", "end": "End", "pageup": "PageUp", "pagedown": "PageDown",
+    "left": "Left", "up": "Up", "right": "Right", "down": "Down",
+    "pause": "Pause", "scrolllock": "ScrollLock", "capslock": "CapsLock", "printscreen": "PrintScreen",
+}
+
 
 class Config:
     def __init__(self, path):
@@ -62,6 +78,8 @@ class Config:
         self.hotkey = s.get("hotkey").strip()
         self.hotkey_vk, self.hotkey_mods = parse_hotkey(self.hotkey)
         self.speed = s.getfloat("speed")
+        if not math.isfinite(self.speed) or self.speed <= 0:
+            raise ValueError("speed 必须是大于 0 的有限数值，现在是 %r" % self.speed)
         self.scroll = s.getint("scroll")
         self.disable_windows_accel = s.getboolean("disable_windows_accel")
         self.motion_interval_ms = max(1, s.getint("motion_interval_ms"))
@@ -69,6 +87,8 @@ class Config:
         self.ipad_width = max(100, s.getint("ipad_width"))
         self.return_push = max(1, s.getint("return_push"))
         self.ctrl_as_cmd = s.getboolean("ctrl_as_cmd")
+        self.enabled = s.getboolean("enabled")
+        self.edge_switch = s.getboolean("edge_switch")
 
 
 def parse_hotkey(text):
@@ -95,3 +115,28 @@ def parse_hotkey(text):
     if vk is None:
         raise ValueError("快捷键里缺少主键：%r" % text)
     return vk, mods
+
+
+def format_hotkey(text):
+    """Return a display label such as 'Ctrl+Alt+Q' for a parsed hotkey setting."""
+    labels = []
+    for raw in text.split("+"):
+        part = raw.strip().lower()
+        if part in ("ctrl", "control"):
+            label = "Ctrl"
+        elif part == "alt":
+            label = "Alt"
+        elif part == "shift":
+            label = "Shift"
+        elif part in ("win", "cmd"):
+            label = "Win"
+        elif len(part) == 1 and part.isalnum():
+            label = part.upper()
+        elif part.startswith("f") and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
+            label = "F%d" % int(part[1:])
+        elif part in _HOTKEY_LABELS:
+            label = _HOTKEY_LABELS[part]
+        else:
+            return text.strip()
+        labels.append(label)
+    return "+".join(labels) if labels else text.strip()
